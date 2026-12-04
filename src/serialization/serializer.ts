@@ -98,7 +98,7 @@ function walk(
   depth: number,
   path: string
 ): SerializedValue {
-  if (state.nodes++ > opts.maxNodes) {
+  if (state.nodes++ >= opts.maxNodes) {
     return { k: 'unserializable', hint: 'node budget exceeded' };
   }
 

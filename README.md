@@ -3,7 +3,7 @@
 **See the real values your code produces, inline, while it runs.**
 
 Runtime Lens captures `console.*` output and marked expressions from your *actually running* JS/TS
-process — Node, Vite, React, Next.js (pages **and** app router), Express, Fastify, NestJS — and paints
+process — Node, Vite, Webpack, React, Next.js (pages **and** app router), Express, Fastify, NestJS — and paints
 them back onto the exact line of the original `.ts` / `.tsx` / `.jsx` / `.js` file you wrote:
 
 ```ts
@@ -21,8 +21,8 @@ editor shows what happened.
 1. The extension starts a **localhost-only** ingest server on a free ephemeral port with a
    64-char random token.
 2. It detects your project (framework, module kind, TS, JSX, routers) and picks an **integration
-   strategy**: a Vite plugin, a Next.js loader (registered for both webpack and Turbopack), a
-   Node `--import` hook, or a Node `--require` hook.
+   strategy**: a Vite plugin, a Webpack loader, a Next.js loader (registered for both webpack and
+   Turbopack), a Node `--import` hook, or a Node `--require` hook.
 3. Your source is rewritten **through a Babel AST transform** — never regex — so
    `console.log(x)` becomes a probe call that forwards to the real console *and* reports a
    safely-serialized snapshot of `x`.
@@ -33,8 +33,8 @@ editor shows what happened.
 Nothing leaves your machine. Under Node, Vite, and bare bundlers, nothing is written to disk in
 your project at all. Under Next.js, both webpack and Turbopack require the injected agent to be
 reachable through a real relative import (Turbopack rejects absolute-path specifiers outright and
-only resolves modules inside the project root), so Runtime Lens mirrors two small, non-secret
-runtime files into `node_modules/.cache/runtime-lens/` — the same convention `babel-loader` and
+only resolves modules inside the project root), so Runtime Lens mirrors two small runtime files
+into `node_modules/.cache/runtime-lens/` — the same convention `babel-loader` and
 others use — and leaves everything else in your source tree untouched. See
 [Safety and privacy](#safety-and-privacy) below.
 
@@ -166,7 +166,7 @@ fixed node budget, so a huge object graph cannot stall your app.
 | `runtimeLens.maxInlineLength` | `120` | Character cap for an inline decoration. |
 | `runtimeLens.objectDepth` | `3` | Serialization depth for objects/arrays/Map/Set. |
 | `runtimeLens.maxEntries` | `100` | Entries captured per array/object/Map/Set (1–1000). Larger ones show "… N more not captured". |
-| `runtimeLens.maxNodes` | `5000` | Total values captured from one logged value or probe (100–100000). Raise together with `maxEntries`. |
+| `runtimeLens.maxNodes` | `5000` | Total values captured from one logged value or probe (100–100000). Raise together with `maxEntries`. `console.table` keeps a separate hard limit of 500 nodes per argument/cell. |
 | `runtimeLens.maxHistory` | `5000` | Bounded event history size. |
 | `runtimeLens.showTimestamp` | `false` | Show capture time inline and in the explorer. |
 | `runtimeLens.showExecutionCount` | `true` | Show `× N` execution counts. |
@@ -217,10 +217,10 @@ The activity-bar view is a tree of live events (newest first) with:
 - `node_modules`, `.next`, `dist`, `build`, `out`, `coverage`, `.git`, `*.d.ts` and `*.min.js` are
   never instrumented.
 - Under the Next.js webpack/Turbopack loader only, Runtime Lens writes two small runtime files
-  (the port/token-configured browser agent and a static, self-contained Node agent bundle - no
-  user source, no captured values) to `node_modules/.cache/runtime-lens/` in your project so the
-  bundler can reach them via a relative import; they're regenerated on demand and safe to add to
-  `.gitignore` alongside the rest of `node_modules`.
+  (the browser agent contains the current ephemeral port/token; the Node agent is static and
+  contains no captured values) to `node_modules/.cache/runtime-lens/` in your project so the
+  bundler can reach them via a relative import. Keep this cache ignored by Git; the token is
+  valid only while that Runtime Lens server is running.
 - Runtime Lens never runs a `.tsx`/`.jsx` file through bare `node`; it refuses with an actionable
   message pointing at the bundler-based strategy instead.
 
@@ -231,19 +231,20 @@ The activity-bar view is a tree of live events (newest first) with:
 ```bash
 npm install
 npm run compile        # tsc -p ./ && node scripts/copy-assets.js
-npm test               # mocha, 178 tests (unit + real end-to-end node runs)
+npm test               # compile and run unit + real end-to-end Node tests
 npx @vscode/vsce package
 ```
 
 Press `F5` in VS Code to launch the Extension Development Host (`.vscode/launch.json` is included).
 
-Requires Node 18+ and VS Code 1.85+.
+Requires VS Code 1.85+. CJS integrations support Node 18+; the ESM hook requires Node 18.19+
+(or Node 20.6+).
 
 ## Known limitations
 
-See `KNOWN_LIMITATIONS` in the project report: JSX-in-node refusal, webpack loader ordering with
-custom Next configs, no browser-devtools-style live object expansion (snapshots only), and no
-`console.group` indentation modelling yet.
+Known limitations: JSX-in-node refusal, webpack loader ordering with custom Next configs, no
+browser-devtools-style live object expansion (snapshots only), and no `console.group` indentation
+modelling yet.
 
 Turbopack-specific: Turbopack implements only a core subset of the webpack loader API (via
 `loader-runner`), so a handful of things behave differently there than under webpack:

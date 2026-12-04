@@ -2,8 +2,8 @@
  * Node ESM entry hook. Used as `node --import <this file> app.mjs`.
  *
  * `--import` runs this file in the main thread before the entry module is
- * evaluated, which is the only supported way to install ESM customization
- * hooks (`module.register`) as of Node 20.6+.
+ * evaluated, which is the supported way to install ESM customization hooks.
+ * `module.register()` is available in Node 18.19+ and Node 20.6+.
  * Docs: https://nodejs.org/api/module.html#customization-hooks
  */
 import { register } from 'node:module';

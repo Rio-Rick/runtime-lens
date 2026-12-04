@@ -380,6 +380,22 @@ describe('runtime/store', () => {
     assert.equal(store.list(5).length, 5, 'limit is respected');
   });
 
+  it('lists retained events for a session even when newer sessions fill the global page', () => {
+    const store = new EventStore(50, render);
+    for (const sessionId of ['older-session', 'newer-session']) {
+      for (let i = 1; i <= 5; i++) {
+        const event = logEvent(`${sessionId}-${i}`, i);
+        store.add([{ event, sessionId, loc: event.loc, remapped: false }]);
+      }
+    }
+    assert.equal(store.list(5).filter((item) => item.sessionId === 'older-session').length, 0);
+    assert.deepEqual(
+      store.listForSession('older-session', 50).map((item) => item.sessionId),
+      Array(5).fill('older-session')
+    );
+    assert.deepEqual(store.list(0), []);
+  });
+
   it('filters by query, level, kind and file', () => {
     const store = new EventStore(100, render);
     add(store, logEvent('a', 1, 1, 'log', 'apple pie'));

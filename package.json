@@ -352,7 +352,7 @@
     "@babel/traverse": "^7.24.0",
     "@babel/types": "^7.24.0",
     "@jridgewell/trace-mapping": "^0.3.25",
-    "ws": "^8.16.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/babel__core": "^7.20.5",

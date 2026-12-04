@@ -77,6 +77,21 @@ describe('framework/detect (real fixtures)', () => {
     assert.equal(profile.entry, 'src/main.tsx');
   });
 
+  it('prefers an explicit Webpack project over the React library marker', () => {
+    const profile = detectProject(
+      '/w',
+      virtualFs({
+        '/w/package.json': JSON.stringify({
+          scripts: { dev: 'webpack serve' },
+          dependencies: { react: '^19.0.0', webpack: '^5.0.0' }
+        }),
+        '/w/webpack.config.js': 'module.exports = {}'
+      })
+    );
+    assert.equal(profile.primary, 'webpack');
+    assert.ok(profile.frameworks.includes('react'));
+  });
+
   it('detects a Next.js pages-router project', () => {
     const profile = detectProject(path.join(FIXTURES, 'next-pages'), fs as unknown as FsLike);
     assert.equal(profile.primary, 'next-pages');
@@ -188,6 +203,36 @@ describe('framework/strategy', () => {
     assert.match(strategy.command ?? '', /npm run dev/);
   });
 
+  it('uses the Webpack loader for React projects with an explicit Webpack config', () => {
+    const profile = detectProject(
+      '/w',
+      virtualFs({
+        '/w/package.json': JSON.stringify({
+          scripts: { dev: 'webpack serve' },
+          dependencies: { react: '^19.0.0', webpack: '^5.0.0' }
+        }),
+        '/w/webpack.config.js': 'module.exports = {}'
+      })
+    );
+    const strategy = selectStrategy(profile, CTX);
+    assert.equal(strategy.kind, 'webpack-loader');
+    assert.match(strategy.snippet ?? '', /runtimeLensRule/);
+    assert.match(strategy.snippet ?? '', /module\.rules/);
+    assert.match(strategy.snippet ?? '', /integrations\/webpack-loader\.js/);
+    assert.match(strategy.command ?? '', /RUNTIME_LENS_LABEL='webpack-dev'/);
+    assert.match(strategy.command ?? '', /npm run dev/);
+    assert.doesNotMatch(strategy.snippet ?? '', /vite-plugin/);
+  });
+
+  it('does not assume Vite when React has no detected bundler', () => {
+    const profile = detectProject('/w', virtualFs({ '/w/package.json': JSON.stringify({ dependencies: { react: '^19.0.0' } }) }));
+    const strategy = selectStrategy(profile, CTX);
+    assert.equal(profile.primary, 'react');
+    assert.equal(strategy.kind, 'manual');
+    assert.equal(strategy.command, undefined);
+    assert.ok(strategy.warnings.some((warning) => /no bundler config was detected/.test(warning)));
+  });
+
   it('selects the webpack loader for Next.js and warns about the two runtimes', () => {
     for (const fixture of ['next-pages', 'next-app']) {
       const profile = detectProject(path.join(FIXTURES, fixture), fs as unknown as FsLike);
@@ -246,6 +291,14 @@ describe('framework/strategy', () => {
     assert.equal(cjs.kind, 'node-require-hook');
     assert.match(cjs.env.NODE_OPTIONS ?? '', /--require/);
     assert.match(cjs.env.NODE_OPTIONS ?? '', /node-require\.cjs/);
+    assert.match(cjs.command ?? '', /RUNTIME_LENS_LABEL='express \(cjs\)'/);
+    assert.match(cjs.command ?? '', /NODE_OPTIONS='--require "\/ext\/out\/src\/integrations\/node-require\.cjs"'/);
+
+    const withSpaces = selectStrategy(detectProject(path.join(FIXTURES, 'node-js'), fs as unknown as FsLike), {
+      ...CTX,
+      extensionOut: "/extensions/it's a path/out/src"
+    });
+    assert.match(withSpaces.command ?? '', /NODE_OPTIONS='--require "\/extensions\/it'"'"'s a path\/out\/src\/integrations\/node-require\.cjs"'/);
   });
 
   it('refuses to send a .tsx file through bare node', () => {
@@ -271,6 +324,17 @@ describe('framework/strategy', () => {
       })
     );
     assert.match(selectStrategy(profile, CTX).command ?? '', /pnpm dev/);
+  });
+
+  it('shell-quotes a Node entry path containing spaces', () => {
+    const profile = detectProject(
+      '/w',
+      virtualFs({
+        '/w/package.json': JSON.stringify({ main: 'src/my app.js' }),
+        '/w/src/my app.js': "console.log('hello')"
+      })
+    );
+    assert.match(selectStrategy(profile, CTX).command ?? '', /node 'src\/my app\.js'$/);
   });
 
   it('points the hook paths at the extension output directory', () => {

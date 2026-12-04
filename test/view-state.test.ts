@@ -23,6 +23,7 @@ function snapshot(events: WireEvent[], overrides: Partial<Omit<SnapshotMessage, 
   return {
     type: 'snapshot',
     events,
+    hasMore: false,
     follow: true,
     paused: false,
     filter: '',
@@ -64,6 +65,11 @@ describe('webview/view-state', () => {
       state = reduce(state, { type: 'snapshot', message: snapshot([ev(3), ev(2)], { follow: false }) });
       assert.equal(state.selectedKey, 3);
     });
+  });
+
+  it('tracks whether older matching events remain', () => {
+    const state = reduce(initialState(), { type: 'snapshot', message: snapshot([ev(2), ev(1)], { hasMore: true }) });
+    assert.equal(state.hasMore, true);
   });
 
   describe('clear produces a clean state', () => {

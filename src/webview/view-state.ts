@@ -14,6 +14,7 @@ export const MAX_CACHED_DETAILS = 8;
 export interface ViewState {
   /** Newest first, exactly as the host sent them. */
   events: readonly WireEvent[];
+  hasMore: boolean;
   selectedKey: number | null;
   follow: boolean;
   paused: boolean;
@@ -40,6 +41,7 @@ export const EMPTY_STATS: WireStats = { size: 0, capacity: 0, dropped: 0, totalA
 export function initialState(): ViewState {
   return {
     events: [],
+    hasMore: false,
     selectedKey: null,
     follow: true,
     paused: false,
@@ -93,6 +95,7 @@ export function reduce(state: ViewState, action: Action): ViewState {
 
       return {
         events,
+        hasMore: message.hasMore,
         selectedKey,
         follow: message.follow,
         paused: message.paused,

@@ -186,6 +186,13 @@ main {
   opacity: 0.85;
 }
 
+.load-older {
+  display: block;
+  width: calc(100% - 2 * var(--rl-gap));
+  margin: var(--rl-gap);
+  padding: 5px 8px;
+}
+
 .glyph {
   color: var(--vscode-descriptionForeground);
 }

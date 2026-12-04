@@ -194,7 +194,7 @@ export class RuntimeExplorerProvider implements vscode.TreeDataProvider<Explorer
       return this.sessions.map((session) => ({ kind: 'session', session }));
     }
     if (node.kind === 'session') {
-      const events = this.store.list(500).filter((stored) => stored.sessionId === node.session.sessionId);
+      const events = this.store.listForSession(node.session.sessionId);
       if (events.length === 0) {
         return [{ kind: 'message', label: 'No events match the current filter', icon: 'search-stop' }];
       }

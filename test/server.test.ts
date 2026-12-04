@@ -66,6 +66,25 @@ function once<T>(register: (cb: (value: T) => void) => void, timeoutMs = 4000, w
   });
 }
 
+function listeningPorts(): Set<number> {
+  const handles = (process as unknown as { _getActiveHandles: () => unknown[] })._getActiveHandles();
+  return new Set(
+    handles.flatMap((handle) => {
+      if (handle === null || typeof handle !== 'object') {
+        return [];
+      }
+      const server = handle as { listening?: boolean; address?: () => unknown };
+      if (!server.listening) {
+        return [];
+      }
+      const address = server.address?.();
+      return typeof address === 'object' && address !== null && 'port' in address
+        ? [Number((address as { port: unknown }).port)]
+        : [];
+    })
+  );
+}
+
 describe('runtime/port', () => {
   it('finds a free ephemeral port on loopback', async () => {
     const port = await findFreePort(0, '127.0.0.1');
@@ -518,6 +537,35 @@ describe('runtime/server (WebSocket + HTTP ingest)', () => {
     assert.equal(server.isRunning, false);
     await server.stop();
     assert.equal(server.stats().port, 0);
+  });
+
+  it('shares concurrent starts and closes the only listener on stop', async () => {
+    const candidate = new RuntimeServer();
+    const before = listeningPorts();
+    try {
+      const [first, second] = await Promise.all([candidate.start(), candidate.start()]);
+      assert.equal(first.port, second.port);
+      assert.equal(first.token, second.token);
+      assert.deepEqual([...listeningPorts()].filter((p) => !before.has(p)), [first.port]);
+      await candidate.stop();
+      assert.deepEqual([...listeningPorts()].filter((p) => !before.has(p)), []);
+    } finally {
+      await candidate.stop();
+    }
+  });
+
+  it('stops cleanly when stop races an in-progress start', async () => {
+    const candidate = new RuntimeServer();
+    const before = listeningPorts();
+    try {
+      const starting = candidate.start();
+      const stopping = candidate.stop();
+      await Promise.all([starting, stopping]);
+      assert.equal(candidate.isRunning, false);
+      assert.deepEqual([...listeningPorts()].filter((p) => !before.has(p)), []);
+    } finally {
+      await candidate.stop();
+    }
   });
 
   it('generates a fresh token per start when none is injected', async () => {

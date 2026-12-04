@@ -188,6 +188,19 @@ describe('serialization/serializer', () => {
     assert.ok(text.length < 200_000);
   });
 
+  it('does not serialize more than the configured node budget', () => {
+    const one = serialize({ child: 1 }, { maxNodes: 1, maxEntries: 10, depth: 5 }) as {
+      entries: Array<[string, SerializedValue]>;
+    };
+    assert.equal(one.entries[0][1].k, 'unserializable');
+    assert.equal((one.entries[0][1] as { hint: string }).hint, 'node budget exceeded');
+
+    const two = serialize({ child: 1 }, { maxNodes: 2, maxEntries: 10, depth: 5 }) as {
+      entries: Array<[string, SerializedValue]>;
+    };
+    assert.equal(two.entries[0][1].k, 'number');
+  });
+
   it('never throws on hostile objects', () => {
     const hostile = {
       get boom(): never {

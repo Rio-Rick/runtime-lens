@@ -218,17 +218,29 @@ describe('node agent process hooks', () => {
   const emit = (proc: NodeJS.Process, event: string, ...args: unknown[]): boolean => (proc as unknown as EventEmitter).emit(event, ...args);
 
   /** Stand-in for `process`: records what the agent reports and lets a test emit events. */
-  function fakeProcess(extraRejectionListener = false): { proc: NodeJS.Process; reported: Array<{ fatal: boolean; message: string }>; agent: Agent } {
+  function fakeProcess(extraRejectionListener = false): {
+    proc: NodeJS.Process;
+    reported: Array<{ fatal: boolean; message: string }>;
+    locations: Array<{ file: string; line: number; column: number }>;
+    agent: Agent;
+  } {
     const proc = new EventEmitter() as unknown as NodeJS.Process;
     (proc as { execArgv: string[] }).execArgv = [];
     (proc as { env: NodeJS.ProcessEnv }).env = {};
     const reported: Array<{ fatal: boolean; message: string }> = [];
-    const agent = { reportError: (err: unknown, _loc: unknown, fatal: boolean) => reported.push({ fatal, message: String((err as Error).message ?? err) }), flush() {} } as unknown as Agent;
+    const locations: Array<{ file: string; line: number; column: number }> = [];
+    const agent = {
+      reportError: (err: unknown, loc: { file: string; line: number; column: number }, fatal: boolean) => {
+        reported.push({ fatal, message: String((err as Error).message ?? err) });
+        locations.push(loc);
+      },
+      flush() {}
+    } as unknown as Agent;
     if (extraRejectionListener) {
       proc.on('unhandledRejection', () => undefined);
     }
     installProcessHooks(agent, '/app', proc);
-    return { proc, reported, agent };
+    return { proc, reported, locations, agent };
   }
 
   it('observes crashes through uncaughtExceptionMonitor (no uncaughtException listener that changes the exit code)', () => {
@@ -236,6 +248,18 @@ describe('node agent process hooks', () => {
     assert.equal(proc.listenerCount('uncaughtException'), 0);
     emit(proc, 'uncaughtExceptionMonitor', new Error('boom'), 'uncaughtException');
     assert.deepEqual(reported, [{ fatal: true, message: 'boom' }]);
+  });
+
+  it('uses the first user stack frame as the Node error location', () => {
+    const { proc, locations } = fakeProcess();
+    const error = new Error('boom');
+    error.stack = [
+      'Error: boom',
+      '    at processTicksAndRejections (node:internal/process/task_queues:95:5)',
+      '    at handler (file:///workspace/src/handler.ts:42:9)'
+    ].join('\n');
+    emit(proc, 'uncaughtExceptionMonitor', error, 'uncaughtException');
+    assert.deepEqual(locations[0], { file: '/workspace/src/handler.ts', line: 42, column: 8 });
   });
 
   it('restores the default crash for an unhandled rejection when it is the only listener', () => {

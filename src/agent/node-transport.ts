@@ -1,4 +1,5 @@
 import * as http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { Agent, DEFAULT_AGENT_CONFIG, type AgentConfig, type AgentTransport } from './core';
 import { createGlobalWebSocketTransport, type WebSocketLike } from './ws-transport';
 
@@ -151,7 +152,6 @@ function hasExplicitRejectionMode(proc: NodeJS.Process): boolean {
  *    default by raising the rejection as an uncaught exception, as Node does.
  */
 export function installProcessHooks(agent: Agent, file: string, proc: NodeJS.Process = process): void {
-  const loc = { file, line: 1, column: 0 };
   const reported = new WeakSet<object>();
   const report = (err: unknown, fatal: boolean): void => {
     if (typeof err === 'object' && err !== null) {
@@ -160,7 +160,7 @@ export function installProcessHooks(agent: Agent, file: string, proc: NodeJS.Pro
       }
       reported.add(err);
     }
-    agent.reportError(err, loc, fatal);
+    agent.reportError(err, errorLocation(err, file), fatal);
   };
 
   proc.on('uncaughtExceptionMonitor', (err: unknown) => report(err, true));
@@ -176,6 +176,43 @@ export function installProcessHooks(agent: Agent, file: string, proc: NodeJS.Pro
   });
   proc.on('beforeExit', () => agent.flush());
   proc.on('exit', () => agent.flush());
+}
+
+function errorLocation(err: unknown, fallbackFile: string): { file: string; line: number; column: number } {
+  let stack: unknown;
+  try {
+    stack = typeof err === 'object' && err !== null ? (err as { stack?: unknown }).stack : undefined;
+  } catch {
+    return { file: fallbackFile, line: 1, column: 0 };
+  }
+  if (typeof stack !== 'string') {
+    return { file: fallbackFile, line: 1, column: 0 };
+  }
+
+  for (const frame of stack.split('\n')) {
+    const match =
+      frame.match(/\((.+):(\d+):(\d+)\)\s*$/) ?? frame.match(/^\s*at\s+(.+):(\d+):(\d+)\s*$/);
+    if (!match) {
+      continue;
+    }
+    let source = match[1].trim();
+    if (!source || source.startsWith('node:') || source.startsWith('internal/') || source.startsWith('<')) {
+      continue;
+    }
+    if (source.startsWith('file:')) {
+      try {
+        source = fileURLToPath(source);
+      } catch {
+        continue;
+      }
+    }
+    const line = Number(match[2]);
+    const column = Number(match[3]);
+    if (Number.isSafeInteger(line) && line > 0 && Number.isSafeInteger(column) && column > 0) {
+      return { file: source, line, column: column - 1 };
+    }
+  }
+  return { file: fallbackFile, line: 1, column: 0 };
 }
 
 function safeString(value: unknown): string {

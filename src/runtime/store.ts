@@ -208,6 +208,9 @@ export class EventStore {
 
   /** Newest-first list honouring the active filter. */
   list(limit = 500): StoredEvent[] {
+    if (limit <= 0) {
+      return [];
+    }
     const out: StoredEvent[] = [];
     const probe = this.filterValue.probe;
     if (probe !== undefined) {
@@ -229,6 +232,24 @@ export class EventStore {
         if (out.length >= limit) {
           break;
         }
+      }
+    }
+    return out;
+  }
+
+  /** Newest-first list of the latest 500 events for one session, honouring the active filter. */
+  listForSession(sessionId: string, limit = 500): StoredEvent[] {
+    if (limit <= 0) {
+      return [];
+    }
+    const out: StoredEvent[] = [];
+    for (const item of this.buffer.reversed()) {
+      if (item.sessionId !== sessionId || !this.matches(item)) {
+        continue;
+      }
+      out.push(item);
+      if (out.length >= limit) {
+        break;
       }
     }
     return out;

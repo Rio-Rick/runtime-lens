@@ -2,7 +2,13 @@ import * as path from 'node:path';
 import { requiresJsxCapableRuntime } from '../utils/paths';
 import type { ProjectProfile } from './detect';
 
-export type IntegrationKind = 'vite-plugin' | 'node-import-hook' | 'node-require-hook' | 'next-webpack-loader' | 'manual';
+export type IntegrationKind =
+  | 'vite-plugin'
+  | 'webpack-loader'
+  | 'node-import-hook'
+  | 'node-require-hook'
+  | 'next-webpack-loader'
+  | 'manual';
 
 export interface RuntimeLensEnv {
   RUNTIME_LENS_PORT: string;
@@ -49,8 +55,12 @@ function baseEnv(ctx: StrategyContext, label: string): RuntimeLensEnv {
 function envPrefix(env: RuntimeLensEnv): string {
   return Object.entries(env)
     .filter(([, v]) => v !== undefined && v !== '')
-    .map(([k, v]) => `${k}=${String(v)}`)
+    .map(([k, v]) => `${k}=${shellQuote(String(v))}`)
     .join(' ');
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
 
 function runScript(profile: ProjectProfile, script: string): string {
@@ -68,11 +78,13 @@ function runScript(profile: ProjectProfile, script: string): string {
 
 /**
  * Map a detected project onto a concrete way of getting the agent into the
- * running process. There are exactly four mechanisms, and each framework maps
- * to the cheapest one that actually works:
+ * running process. Each detected bundler maps to the cheapest integration
+ * that actually works:
  *
  *  - **Vite plugin**: a `transform` hook, so instrumentation happens in the
  *    same pass as esbuild/SWC and the source map chains correctly.
+ *  - **Webpack loader**: an `enforce: 'pre'` rule for projects that own their
+ *    Webpack config.
  *  - **Node `--import` hook**: `module.register()` load hooks for ESM.
  *  - **Node `--require` hook**: `Module._compile` patch for CJS.
  *  - **Next.js webpack loader**: Next owns its compiler; we register a loader
@@ -119,8 +131,7 @@ export function selectStrategy(profile: ProjectProfile, ctx: StrategyContext): I
       };
     }
 
-    case 'vite':
-    case 'react': {
+    case 'vite': {
       const env = baseEnv(ctx, 'vite-dev');
       return {
         kind: 'vite-plugin',
@@ -134,10 +145,35 @@ export function selectStrategy(profile: ProjectProfile, ctx: StrategyContext): I
       };
     }
 
+    case 'webpack': {
+      const env = baseEnv(ctx, 'webpack-dev');
+      const script = profile.scripts.dev ? 'dev' : profile.scripts.start ? 'start' : profile.scripts.build ? 'build' : undefined;
+      return {
+        kind: 'webpack-loader',
+        title: 'Webpack loader',
+        rationale:
+          "Webpack owns this project's compilation. Add the generated loader rule to the existing `module.rules`; it instruments source before later loaders while preserving the original project config.",
+        env,
+        command: script ? `${envPrefix(env)} ${runScript(profile, script)}` : undefined,
+        snippet: webpackRuleSnippet(loaderDir),
+        warnings: []
+      };
+    }
+
+    case 'react': {
+      return {
+        kind: 'manual',
+        title: 'React bundler integration required',
+        rationale:
+          'React is a UI library, not a bundler. Runtime Lens did not find Vite or Webpack, so it cannot safely choose a transform hook automatically.',
+        env: baseEnv(ctx, 'react'),
+        warnings: ['Configure a supported Vite or Webpack integration for this React project; no bundler config was detected.']
+      };
+    }
+
     case 'nestjs':
     case 'fastify':
     case 'express':
-    case 'webpack':
     case 'node':
     default: {
       const isEsm = profile.moduleKind === 'esm';
@@ -151,7 +187,10 @@ export function selectStrategy(profile: ProjectProfile, ctx: StrategyContext): I
           'This project contains JSX. The Node hook transpiles .ts but refuses .tsx/.jsx, so component files must be instrumented through your bundler instead.'
         );
       }
-      const target = profile.scripts.dev ? runScript(profile, 'dev') : profile.entry ? `node ${profile.entry}` : 'node .';
+      if (isEsm) {
+        warnings.push('The Node ESM hook requires Node 18.19+ or Node 20.6+ for module.register().');
+      }
+      const target = profile.scripts.dev ? runScript(profile, 'dev') : profile.entry ? `node ${shellQuote(profile.entry)}` : 'node .';
       return {
         kind: isEsm ? 'node-import-hook' : 'node-require-hook',
         title: isEsm ? 'Node ESM --import hook' : 'Node CJS --require hook',
@@ -275,5 +314,17 @@ import runtimeLens from ${JSON.stringify(pluginPath)};
 export default defineConfig({
   plugins: [runtimeLens()]${isTs ? '' : ''}
 });
+`;
+}
+
+export function webpackRuleSnippet(loaderDir: string): string {
+  const loaderPath = path.join(loaderDir, 'webpack-loader.js').replace(/\\/g, '/');
+  return `// Merge this rule into the existing module.rules in your webpack config.
+const runtimeLensRule = {
+  test: /\\.(js|jsx|ts|tsx)$/,
+  exclude: /node_modules/,
+  use: [{ loader: ${JSON.stringify(loaderPath)} }],
+  enforce: 'pre'
+};
 `;
 }

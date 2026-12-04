@@ -86,6 +86,7 @@ describe('webview/messages: structured detail', () => {
       message: {
         type: 'snapshot',
         events: [{ key: 7, index: 1, kind: 'log', level: 'log', text: 't', file: '/a.ts', short: 'a.ts', line: 1, count: 1, ts: 1, remapped: false }],
+        hasMore: false,
         follow: true,
         paused: false,
         filter: '',

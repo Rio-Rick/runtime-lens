@@ -182,11 +182,11 @@ export function detectProject(root: string, fsImpl: FsLike = fs): ProjectProfile
   if (has('vite') || configs.vite !== undefined) {
     frameworks.push('vite');
   }
-  if (has('react') || has('react-dom')) {
-    frameworks.push('react');
-  }
   if (has('webpack') || configs.webpack !== undefined) {
     frameworks.push('webpack');
+  }
+  if (has('react') || has('react-dom')) {
+    frameworks.push('react');
   }
   if (has('@nestjs/core')) {
     frameworks.push('nestjs');

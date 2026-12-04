@@ -52,6 +52,8 @@ export interface SnapshotMessage {
   type: 'snapshot';
   /** Newest first. */
   events: WireEvent[];
+  /** True when older matching events remain and can be requested in another page. */
+  hasMore: boolean;
   follow: boolean;
   paused: boolean;
   /** The host's current text filter (it is shared with the tree view). */
@@ -92,6 +94,7 @@ export type HostMessage = SnapshotMessage | DetailMessage | DetailMissingMessage
 export type WebviewMessage =
   | { type: 'ready' }
   | { type: 'filter'; query: string; levels: string[] }
+  | { type: 'load-more' }
   | { type: 'clear' }
   /** Leave the per-value scope and show everything again. */
   | { type: 'clear-scope' }
@@ -175,6 +178,7 @@ export function parseHostMessage(raw: unknown): HostMessage | undefined {
     case 'snapshot':
       return Array.isArray(raw.events) &&
         raw.events.every(isWireEvent) &&
+        typeof raw.hasMore === 'boolean' &&
         typeof raw.follow === 'boolean' &&
         typeof raw.paused === 'boolean' &&
         isString(raw.filter) &&
@@ -203,6 +207,7 @@ export function parseWebviewMessage(raw: unknown): WebviewMessage | undefined {
   }
   switch (raw.type) {
     case 'ready':
+    case 'load-more':
     case 'clear':
     case 'clear-scope':
       return { type: raw.type };

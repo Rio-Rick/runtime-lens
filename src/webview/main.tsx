@@ -235,7 +235,7 @@ function App(): React.ReactElement {
       {state.scope ? (
         <div className="scope-bar" role="status">
           <span>
-            Every retained run of <code>{state.scope}</code> · {state.events.length} shown. Select one to see its full value.
+            {state.hasMore ? 'Showing newest' : 'Showing all'} {state.events.length} matching runs of <code>{state.scope}</code>. Select one to see its full value.
           </span>
           <button type="button" onClick={() => post({ type: 'clear-scope' })}>
             Show all
@@ -258,6 +258,11 @@ function App(): React.ReactElement {
               onReveal={reveal}
             />
           ))}
+          {state.hasMore ? (
+            <button type="button" className="load-older" onClick={() => post({ type: 'load-more' })}>
+              Load older events
+            </button>
+          ) : null}
         </section>
 
         <section className="detail" aria-label="Event details">

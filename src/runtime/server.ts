@@ -86,6 +86,8 @@ export class RuntimeServer {
 
   private httpServer: http.Server | undefined;
   private wss: WebSocketServer | undefined;
+  private starting: Promise<{ port: number; token: string }> | undefined;
+  private stopping: Promise<void> | undefined;
   private readonly sessions = new Map<string, SessionInfo>();
   private readonly sockets = new Map<WebSocket, string>();
   /** Keyed by the session object so the bookkeeping dies with the session. */
@@ -145,9 +147,28 @@ export class RuntimeServer {
   }
 
   async start(): Promise<{ port: number; token: string }> {
+    if (this.stopping) {
+      await this.stopping;
+      return this.start();
+    }
     if (this.running) {
       return { port: this.portValue, token: this.tokenValue };
     }
+    if (this.starting) {
+      return this.starting;
+    }
+    const starting = this.startServer();
+    this.starting = starting;
+    try {
+      return await starting;
+    } finally {
+      if (this.starting === starting) {
+        this.starting = undefined;
+      }
+    }
+  }
+
+  private async startServer(): Promise<{ port: number; token: string }> {
     this.tokenValue = this.options.token ?? createSessionToken();
     const host = this.options.host ?? '127.0.0.1';
     const port = await findFreePort(this.options.preferredPort ?? 0, host);
@@ -197,6 +218,29 @@ export class RuntimeServer {
   }
 
   async stop(): Promise<void> {
+    if (this.stopping) {
+      return this.stopping;
+    }
+    const stopping = this.stopServer();
+    this.stopping = stopping;
+    try {
+      await stopping;
+    } finally {
+      if (this.stopping === stopping) {
+        this.stopping = undefined;
+      }
+    }
+  }
+
+  private async stopServer(): Promise<void> {
+    const starting = this.starting;
+    if (starting) {
+      try {
+        await starting;
+      } catch {
+        // A failed start already released its partially-created server objects.
+      }
+    }
     this.running = false;
     for (const [socket, sessionId] of this.sockets) {
       try {

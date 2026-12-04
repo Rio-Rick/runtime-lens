@@ -392,12 +392,19 @@ describe('probe scope: "open all runs in the Explorer"', () => {
 
 describe('webview contract: scope', () => {
   const stats = { size: 0, capacity: 10, dropped: 0, totalAdded: 0 };
-  const snap = { type: 'snapshot', events: [], follow: true, paused: false, filter: '', stats };
+  const snap = { type: 'snapshot', events: [], hasMore: false, follow: true, paused: false, filter: '', stats };
 
   it('accepts an optional string scope and rejects a malformed one', () => {
     assert.ok(parseHostMessage(snap));
     assert.equal((parseHostMessage({ ...snap, scope: 'cart.ts:12' }) as { scope?: string }).scope, 'cart.ts:12');
     assert.equal(parseHostMessage({ ...snap, scope: 42 }), undefined);
+  });
+
+  it('requires pagination metadata and accepts load-more requests', () => {
+    const { hasMore: _hasMore, ...withoutPageState } = snap;
+    assert.equal(parseHostMessage(withoutPageState), undefined);
+    assert.equal(parseHostMessage({ ...snap, hasMore: true })?.type, 'snapshot');
+    assert.deepEqual(parseWebviewMessage({ type: 'load-more' }), { type: 'load-more' });
   });
 
   it('the reducer keeps the scope from the latest snapshot and clears it when absent', () => {

@@ -35,11 +35,14 @@ export interface PanelHostActions {
 export class RuntimeExplorerPanel implements vscode.Disposable {
   static readonly viewType = 'runtimeLens.explorerPanel';
   private static current: RuntimeExplorerPanel | undefined;
+  private static readonly initialPageSize = 400;
+  private static readonly pageSize = 400;
 
   private readonly panel: vscode.WebviewPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private follow = true;
   private disposed = false;
+  private snapshotLimit = RuntimeExplorerPanel.initialPageSize;
   /** Wire form of events already sent; stored events are immutable, so it never goes stale. */
   private wireCache = new Map<number, WireEvent>();
   private readonly push = throttle(() => this.sendSnapshot(), 120);
@@ -86,10 +89,16 @@ export class RuntimeExplorerPanel implements vscode.Disposable {
     this.panel.webview.onDidReceiveMessage((message: unknown) => this.onMessage(message), null, this.disposables);
 
     const added = this.store.emitter.on('added', () => this.push());
-    const cleared = this.store.emitter.on('cleared', () => this.push.flush());
+    const cleared = this.store.emitter.on('cleared', () => {
+      this.snapshotLimit = RuntimeExplorerPanel.initialPageSize;
+      this.push.flush();
+    });
     // The filter is shared with the tree view and with hover links, so it can
     // change without this panel having asked for it.
-    const filtered = this.store.emitter.on('filter-changed', () => this.push.flush());
+    const filtered = this.store.emitter.on('filter-changed', () => {
+      this.snapshotLimit = RuntimeExplorerPanel.initialPageSize;
+      this.push.flush();
+    });
     this.disposables.push(
       { dispose: () => added.dispose() },
       { dispose: () => cleared.dispose() },
@@ -108,6 +117,13 @@ export class RuntimeExplorerPanel implements vscode.Disposable {
     switch (msg.type) {
       case 'ready':
         this.sendSnapshot();
+        return;
+      case 'load-more':
+        this.snapshotLimit = Math.min(
+          this.store.stats().capacity,
+          this.snapshotLimit + RuntimeExplorerPanel.pageSize
+        );
+        this.push.flush();
         return;
       case 'filter': {
         const levels = msg.levels.filter((level): level is LogLevel => (LOG_LEVELS as readonly string[]).includes(level));
@@ -155,13 +171,17 @@ export class RuntimeExplorerPanel implements vscode.Disposable {
 
   private sendSnapshot(): void {
     const next = new Map<number, WireEvent>();
-    for (const stored of this.store.list(400)) {
+    const limit = Math.min(this.snapshotLimit, this.store.stats().capacity);
+    const listed = this.store.list(limit + 1);
+    const hasMore = listed.length > limit;
+    for (const stored of listed.slice(0, limit)) {
       next.set(stored.key, this.wireCache.get(stored.key) ?? toWire(stored));
     }
     this.wireCache = next;
     const message: SnapshotMessage = {
       type: 'snapshot',
       events: [...next.values()],
+      hasMore,
       follow: this.follow,
       paused: this.actions.isPaused(),
       filter: this.store.filter.query,
