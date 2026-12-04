@@ -1,8 +1,9 @@
 {
   "name": "runtime-lens",
   "displayName": "Runtime Lens",
+  "icon": "media/icon.png",
   "description": "See real runtime values from your running JS/TS code inline in the editor — console output, expression probes, execution counts and a live runtime explorer.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "runtime-lens",
   "license": "MIT",
   "author": "Runtime Lens contributors",
@@ -364,12 +365,16 @@
     "@types/react-dom": "^19.1.9",
     "@types/vscode": "^1.85.0",
     "@types/ws": "^8.5.10",
-    "@vscode/vsce": "^2.24.0",
-    "esbuild": "^0.20.0",
-    "mocha": "^10.3.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "rimraf": "^5.0.5",
+    "rimraf": "^6.1.4",
     "typescript": "^5.4.0"
+  },
+  "overrides": {
+    "glob": "14.0.7",
+    "minimatch": "11.0.10"
   }
 }

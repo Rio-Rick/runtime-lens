@@ -6,6 +6,8 @@ All notable changes to Runtime Lens are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### Added
 
 - **Search highlighting in the Runtime Explorer panel.** Matches of the search box are marked in the
@@ -225,7 +227,7 @@ All notable changes to Runtime Lens are documented in this file. The format foll
   and refuses to resolve it at all (no upstream fix planned:
   https://github.com/vercel/next.js/issues/72575), and separately only resolves modules that live
   inside the detected project root — which the extension's install directory and the OS temp dir
-  never are. The loader now mirrors the (non-secret) browser/node agent files into
+  never are. The loader now mirrors the browser/node agent files into
   `node_modules/.cache/runtime-lens/` inside the project and imports that copy through a real
   relative specifier computed from the file being compiled. This resolves identically under plain
   webpack, so nothing changes there.
@@ -237,6 +239,22 @@ All notable changes to Runtime Lens are documented in this file. The format foll
   dependency-free CommonJS file at build time (the same treatment `browser-agent.ts` already got
   for the browser bundle), so the one file that gets mirrored is fully self-contained - there's no
   sibling-file list to keep in sync as the agent's own internals change.
+- **Concurrent server lifecycle operations are serialized.** Simultaneous starts now share one
+  listener, and stopping during startup waits for cleanup instead of leaking a server.
+- **Runtime error locations use Node stack frames.** Uncaught errors and rejections now point to
+  the first user-code frame rather than the project directory.
+- **Node budgets and explorer history are more accurate.** `maxNodes` no longer admits an extra
+  value, session event lists are filtered before limiting, and the Webview can page through all
+  retained matching events.
+- **Framework strategies and generated commands are corrected.** React plus Webpack now uses a
+  Webpack loader instead of an assumed Vite plugin, and generated environment values are shell
+  quoted.
+
+### Changed
+
+- **Node 26 LTS is the development baseline.** The packaging, build and test tools were upgraded;
+  the extension's Node runtime compatibility remains documented separately.
+- **Added a 256×256 marketplace icon** and excluded the Node version pin from the VSIX.
 
 ## [0.1.0] - 2026-09-02
 
@@ -301,4 +319,5 @@ First working release. Everything below is implemented and covered by the test s
   circular structures, protocol validation, WebSocket + HTTP transport, project detection, strategy
   selection, event store/indexes, utilities, and end-to-end capture from real `node` processes.
 
+[1.0.0]: https://github.com/runtime-lens/runtime-lens/releases/tag/v1.0.0
 [0.1.0]: https://github.com/runtime-lens/runtime-lens/releases/tag/v0.1.0

@@ -10,6 +10,7 @@ scripts/**
 **/tsconfig.*.json
 **/.eslintrc.json
 .gitignore
+.nvmrc
 .github/**
 *.vsix
 .mocharc.json

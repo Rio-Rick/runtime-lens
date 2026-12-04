@@ -45,7 +45,7 @@ others use — and leaves everything else in your source tree untouched. See
 1. Install the `.vsix`:
 
    ```bash
-   code --install-extension runtime-lens-0.1.0.vsix
+   code --install-extension runtime-lens-1.0.0.vsix
    ```
 
 2. Open a JS/TS project and run **Runtime Lens: Start** (`Cmd/Ctrl+Shift+P`). The status bar shows
@@ -232,13 +232,13 @@ The activity-bar view is a tree of live events (newest first) with:
 npm install
 npm run compile        # tsc -p ./ && node scripts/copy-assets.js
 npm test               # compile and run unit + real end-to-end Node tests
-npx @vscode/vsce package
+npm run package        # package with the locally locked @vscode/vsce
 ```
 
 Press `F5` in VS Code to launch the Extension Development Host (`.vscode/launch.json` is included).
 
-Requires VS Code 1.85+. CJS integrations support Node 18+; the ESM hook requires Node 18.19+
-(or Node 20.6+).
+Development and packaging use Node 26 LTS (see `.nvmrc`) and VS Code 1.85+. Runtime integrations
+support CJS on Node 18+; the ESM hook requires Node 18.19+ (or Node 20.6+).
 
 ## Known limitations
 
